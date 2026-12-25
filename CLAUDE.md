@@ -20,10 +20,10 @@ macOS menü çubuğu uygulaması. Tauri v2 + Vue 3 + TypeScript + Vite. Ürün v
 
 | Şerit | Sekme | Kaynaklar | Aşama |
 | --- | --- | --- | --- |
-| Gelen | Incoming | GitHub (GHBar'ın beş araması + bahsedilmeler ve atananlar) | M1 |
-| Giden | Outgoing | GitHub CI, Forge, Sentry | M2 |
-| Agentlar | Agents | Claude Code hook'ları, agent PR'ları | M3 |
-| Öneriler | Suggestions | Diğer şeritlerin sinyallerinden deterministik kurallar | M4 |
+| Gelen | Pull Requests | GitHub (GHBar'ın beş araması + bahsedilmeler ve atananlar; agent PR'ları "Agent" etiketiyle) | M1 |
+| Giden | Ship | GitHub CI, Forge, Sentry | M2 |
+| Agentlar (varsayılan kapalı) | Agents | Claude Code hook'ları | M3 |
+| Öneriler | sekme yok; satır menüsünde (sağ tık ya da ⋯) | Diğer şeritlerin sinyallerinden deterministik kurallar | M4 |
 
 Her kaynak `src/sources/<kaynak>/` altında, verisini tek tipe (`Signal`, `src/core/types.ts`) çevirir.
 
@@ -38,11 +38,11 @@ Her kaynak `src/sources/<kaynak>/` altında, verisini tek tipe (`Signal`, `src/c
 - `src-tauri/src/process.rs` — zaman aşımlı süreç çalıştırıcı ve ikili bulucu (gh, claude)
 - `src/core` — tipler, hatalar, ayarlar, `RefreshGate`, filtreleme, `SeenStore`, bildirim planı, `board` (çok kaynaklı yenileme döngüsü), `recovery` (CI düzeldi), `http`, `openable`, `waiting` (bekleyen ajan kuyruğu, hatırlatma, kısayolla sırayla gezme), `shortcut` (global kısayol metni), `tray-blink` (yeni öğede ikon üç kez yanıp söner; panel açılana kadar noktalı ikon `board.ts`'te)
 - `src/sources/github` — sorgu kurucu, GraphQL istemcisi (CI + izlenen branch'ler, profil ve kota dahil), cevap ayrıştırıcı, `githubSource`; `account.ts` kota görünürlüğü ve repo sayaçları (`repos.json`); `activity.ts` GitHub Notifications'tan "New Activity" (yalnız okuma, `If-Modified-Since`)
-- `src/sources/forge`, `src/sources/sentry` — Outgoing adapter'ları; token'lar Keychain'de (`forge-token`, `sentry-token`)
+- `src/sources/forge`, `src/sources/sentry` — Ship adapter'ları; token'lar Keychain'de (`forge-token`, `sentry-token`)
 - `src/sources/claude-code` — Claude Code, Codex, Copilot CLI ve opencode oturumlarından Agents sinyalleri; durum makinesi `core/sessions.ts`, hook dosyaları (Claude `http`, Codex ve Copilot `curl` komutu, opencode `fetch` eklentisi) `core/claude-settings.ts`
 - `src/sources/github/device-flow.ts`, `src/ui/github-auth.ts` — gh olmadan GitHub girişi (OAuth device flow, token Keychain'de `github-token`; yoksa `gh auth token`); `src/ui/Welcome.vue` ilk açılış penceresi
-- `src/lanes.ts` — şerit başına bölüm sırası, başlıklar, "loud" kuralı (bildirim + rozet)
-- `src/core/suggestions.ts` — öneri kuralları; `core/templates.ts` — kimlik-only prompt şablonları; `core/repo.ts` — git remote → owner/name
+- `src/lanes.ts` — şerit başına bölüm sırası, başlıklar, bildirim olayları (`EVENTS`: Settings'te olay bazında seçilir; bildirim ve menü çubuğu sayısı aynı seçimi izler)
+- `src/core/suggestions.ts` — satır başına Claude aksiyonu kuralları (sonuç, hata ve klasör sorusu `src/ui/SuggestionsView.vue`'da, listenin üstünde); `core/templates.ts` — kimlik-only prompt şablonları; `core/repo.ts` — git remote → owner/name
 - `src/ui` — Vue bileşenleri ve Tauri'ye bağlanan runtime (`board-runtime.ts`, `suggestions-runtime.ts`, `settings-store.ts`). Panel GHBar düzeninde (`LaneTabs`, `SignalRow`, `lanes.ts` → `chipFor`, `core/filtering.ts` → `flattenLane`); Settings üç sekme (General, GitHub, Connections) ve her birinde `Advanced`
 - `_ref/ghbar` — GHBar referans kopyası (git'e girmez). Kod kopyalanmaz; dosya yorumlarındaki kararlar okunur, testler spesifikasyon olarak çevrilir.
 

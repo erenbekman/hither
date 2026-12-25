@@ -14,11 +14,10 @@ describe('normalizeSettings', () => {
     expect(settings.organizations).toEqual([])
   })
 
-  it('counts agents in the menu bar on a fresh install and keeps the old count for people already using Hither', () => {
-    expect(normalizeSettings({}).trayCount).toBe('agents')
-    expect(normalizeSettings({ onboarded: true }).trayCount).toBe('all')
-    expect(normalizeSettings({ onboarded: true, trayCount: 'agents' }).trayCount).toBe('agents')
-    expect(normalizeSettings({ trayCount: 'everything' }).trayCount).toBe('agents')
+  it('counts everything in the menu bar unless told to count agents', () => {
+    expect(normalizeSettings({}).trayCount).toBe('all')
+    expect(normalizeSettings({ trayCount: 'agents' }).trayCount).toBe('agents')
+    expect(normalizeSettings({ trayCount: 'everything' }).trayCount).toBe('all')
   })
 
   it('reminds about a waiting agent after two minutes unless turned off', () => {
@@ -47,12 +46,18 @@ describe('normalizeSettings', () => {
     ])
   })
 
-  it('keeps only known lanes and well-formed quiet hours', () => {
-    const settings = normalizeSettings({ notificationLanes: ['agents', 'suggestions', 3], quietStart: '7:00', quietEnd: '23:59' })
-    expect(settings.notificationLanes).toEqual(DEFAULT_SETTINGS.notificationLanes)
+  it('keeps only well-formed quiet hours', () => {
+    const settings = normalizeSettings({ quietStart: '7:00', quietEnd: '23:59' })
     expect(settings.quietStart).toBe('22:00')
     expect(settings.quietEnd).toBe('23:59')
-    expect(normalizeSettings({ notificationLanes: ['agents'] }).notificationLanes).toEqual(['agents'])
+  })
+
+  it('keeps the chosen events, even none, and carries over lanes muted before events existed', () => {
+    expect(normalizeSettings({}).notifyEvents).toEqual(['new-pr', 'review', 'my-pr-blocked', 'ready-to-merge', 'checks', 'production', 'agents'])
+    expect(normalizeSettings({ notifyEvents: ['issue', 'nope', 'review'] }).notifyEvents).toEqual(['review', 'issue'])
+    expect(normalizeSettings({ notifyEvents: [] }).notifyEvents).toEqual([])
+    expect(normalizeSettings({ notificationLanes: ['outgoing'] }).notifyEvents).toEqual(['checks', 'production'])
+    expect(normalizeSettings({ notificationLanes: ['outgoing'], notifyEvents: ['review'] }).notifyEvents).toEqual(['review'])
   })
 
   it('accepts whole hours for overdue reviews, zero meaning never', () => {
@@ -61,11 +66,13 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ reviewOverdueHours: 1.5 }).reviewOverdueHours).toBe(24)
   })
 
-  it('keeps the chosen lanes and never leaves all of them off', () => {
-    expect(normalizeSettings({}).lanes).toEqual(['incoming', 'outgoing', 'agents', 'suggestions'])
+  it('keeps agents off until chosen, keeps the chosen lanes and never leaves all of them off', () => {
+    expect(normalizeSettings({}).lanes).toEqual(['incoming', 'outgoing'])
     expect(normalizeSettings({ lanes: ['agents', 'incoming'] }).lanes).toEqual(['incoming', 'agents'])
-    expect(normalizeSettings({ lanes: [] }).lanes).toEqual(['incoming', 'outgoing', 'agents', 'suggestions'])
-    expect(normalizeSettings({ lanes: ['nope'] }).lanes).toEqual(['incoming', 'outgoing', 'agents', 'suggestions'])
+    expect(normalizeSettings({ lanes: ['incoming', 'suggestions'] }).lanes).toEqual(['incoming'])
+    expect(normalizeSettings({ lanes: ['suggestions'] }).lanes).toEqual(['incoming', 'outgoing'])
+    expect(normalizeSettings({ lanes: [] }).lanes).toEqual(['incoming', 'outgoing'])
+    expect(normalizeSettings({ lanes: ['nope'] }).lanes).toEqual(['incoming', 'outgoing'])
   })
 
   it('keeps only a supported terminal', () => {

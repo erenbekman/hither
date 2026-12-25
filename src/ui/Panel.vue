@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { scopeLabel, type LaneId } from '../core/settings'
+import { scopeLabel } from '../core/settings'
 import { waitingQueue } from '../core/waiting'
 import type { Lane, Signal } from '../core/types'
+import { LANE_LABELS } from '../lanes'
 import { openSettings, openUrl } from '../native'
 import { isQuotaLow, showsQuota } from '../sources/github/account'
 import { startBoard } from './board-runtime'
@@ -18,20 +19,16 @@ import { startSuggestions } from './suggestions-runtime'
 import SuggestionsView from './SuggestionsView.vue'
 import { startUpdates } from './update-runtime'
 
-type Tab = LaneId
-
 const EMPTY: Record<Lane, string> = {
   incoming: 'Nothing waiting on you.',
   outgoing: 'All green.',
-  agents: 'No agent sessions and no agent pull requests.',
+  agents: 'No agent sessions.',
 }
 
-const LABELS: Record<Tab, string> = { incoming: 'Incoming', outgoing: 'Outgoing', agents: 'Agents', suggestions: 'Suggestions' }
-
-const view = reactive<{ tab: Tab }>({ tab: 'incoming' })
+const view = reactive<{ tab: Lane }>({ tab: 'incoming' })
 const board = startBoard()
 const updates = startUpdates({ periodic: true })
-const suggestions = startSuggestions({ board: board.state, settings: board.settings, siteHosts: board.siteHosts, ephemeral: DEMO })
+const suggestions = startSuggestions({ board: board.state, settings: board.settings, ephemeral: DEMO })
 const now = ref(new Date())
 let ticker: ReturnType<typeof setInterval> | undefined
 
@@ -39,19 +36,9 @@ const signalsIn = (lane: Lane) => board.state.lanes[lane].flatMap((section) => s
 const waiting = computed(() => waitingQueue(signalsIn('agents'), now.value))
 
 const tabs = computed<LaneTab[]>(() =>
-  board.settings().lanes.map((id) =>
-    id === 'suggestions'
-      ? {
-          id,
-          label: LABELS[id],
-          unseen: suggestions.state.cards.filter((card) => card.severity !== 'info').length,
-          total: suggestions.state.cards.length,
-        }
-      : { id, label: LABELS[id], unseen: board.state.laneBadges[id], total: signalsIn(id).length },
-  ),
+  board.settings().lanes.map((id) => ({ id, label: LANE_LABELS[id], unseen: board.state.laneBadges[id], total: signalsIn(id).length })),
 )
-const activeTab = computed<Tab>(() => (tabs.value.some((tab) => tab.id === view.tab) ? view.tab : ((tabs.value[0]?.id as Tab) ?? 'incoming')))
-const activeLane = computed<Lane | undefined>(() => (activeTab.value === 'suggestions' ? undefined : activeTab.value))
+const activeTab = computed<Lane>(() => (board.settings().lanes.includes(view.tab) ? view.tab : board.settings().lanes[0]))
 
 function moveRow(step: number) {
   const rows = [...document.querySelectorAll<HTMLElement>('[data-row]')]
@@ -104,7 +91,7 @@ function onKey(event: KeyboardEvent) {
   } else if (event.metaKey && event.shiftKey && event.key.toLowerCase() === 'a') {
     event.preventDefault()
     void board.markAllSeen()
-  } else if (event.metaKey && event.key === 'f' && activeTab.value !== 'suggestions') {
+  } else if (event.metaKey && event.key === 'f') {
     event.preventDefault()
     openSearch()
   } else if (event.key === 'Escape') {
@@ -113,12 +100,12 @@ function onKey(event: KeyboardEvent) {
     else void getCurrentWebviewWindow().hide()
   } else if (event.metaKey || event.ctrlKey || event.altKey) {
     return
-  } else if (activeTab.value !== 'suggestions' && event.key.length === 1 && event.key !== ' ') {
+  } else if (event.key.length === 1 && event.key !== ' ') {
     event.preventDefault()
     openSearch(event.key)
   } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault()
-    const ids = tabs.value.map((tab) => tab.id as Tab)
+    const ids = tabs.value.map((tab) => tab.id as Lane)
     const index = ids.indexOf(activeTab.value)
     view.tab = ids[(index + (event.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length]
   } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -147,7 +134,7 @@ const status = computed(() => {
   return board.state.lastRefresh ? `Updated ${clock(board.state.lastRefresh)}` : ''
 })
 
-const laneUnseen = computed(() => (activeLane.value ? signalsIn(activeLane.value).filter((s) => board.state.unseen[s.id]).map((s) => s.id) : []))
+const laneUnseen = computed(() => signalsIn(activeTab.value).filter((s) => board.state.unseen[s.id]).map((s) => s.id))
 
 const scope = computed(() =>
   activeTab.value === 'incoming' && ((profile.value?.organizations.length ?? 0) > 0 || board.settings().organizations.length > 0)
@@ -211,9 +198,9 @@ const showHookBanner = computed(() => activeTab.value === 'agents' && board.hook
 
     <NeedsYou :queue="waiting" :now="now" @open="board.open($event, undefined)" @more="view.tab = 'agents'" />
 
-    <LaneTabs v-if="tabs.length > 1" :items="tabs" :model-value="activeTab" @update:model-value="view.tab = $event as Tab" />
+    <LaneTabs v-if="tabs.length > 1" :items="tabs" :model-value="activeTab" @update:model-value="view.tab = $event as Lane" />
 
-    <div v-if="search.open && activeTab !== 'suggestions'" class="search">
+    <div v-if="search.open" class="search">
       <input
         ref="searchInput"
         v-model="search.query"
@@ -262,32 +249,27 @@ const showHookBanner = computed(() => activeTab.value === 'agents' && board.hook
       </template>
     </Banner>
 
+    <Banner v-if="suggestions.state.problem" tone="error" :error="suggestions.state.problem" />
+    <SuggestionsView :state="suggestions.state" @close="suggestions.close" @folder="suggestions.setFolder" />
+
     <LaneView
-      v-if="activeLane"
-      :key="activeLane"
-      :lane="activeLane"
+      :key="activeTab"
+      :lane="activeTab"
       :state="board.state"
       :now="now"
       :open="board.open"
-      :show-menu="(signals: Signal[]) => board.showMenu(signals, suggestions.state.folders)"
+      :show-menu="(signals: Signal[]) => board.showMenu(signals, suggestions.state.folders, suggestions.menuFor(signals))"
       :overdue-hours="board.settings().reviewOverdueHours"
       :group-threshold="board.settings().repoGroupThreshold"
-      :empty="EMPTY[activeLane]"
+      :empty="EMPTY[activeTab]"
       :empty-hint="emptyHint"
+      :actionable="suggestions.actionable.value"
+      :deploys-with-errors="suggestions.deploysWithErrors.value"
       :query="search.open ? search.query : ''"
-    />
-    <SuggestionsView
-      v-else
-      :state="suggestions.state"
-      :now="now"
-      :run="suggestions.run"
-      :dismiss="suggestions.dismiss"
-      :set-folder="suggestions.setFolder"
     />
 
     <footer class="footer">
       <button v-if="laneUnseen.length" class="link" @click="board.markSeen(laneUnseen)">Mark these as seen</button>
-      <span v-else-if="activeTab === 'suggestions'" class="status num">{{ suggestions.state.clicksThisWeek }} used this week</span>
       <span v-else />
       <span class="status num" :class="{ low: quota && isQuotaLow(quota) }">{{ status }}</span>
     </footer>

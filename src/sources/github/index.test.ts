@@ -61,7 +61,7 @@ describe('githubSource', () => {
     expect(result.notices).toContain('Watched repository bob/gone was not found')
   })
 
-  it('moves agent pull requests to the Agents lane, once each, and marks green ones ready', async () => {
+  it('keeps agent pull requests in Incoming under their own kind, marked as agent work', async () => {
     const agentPr = (number: number, login: string, typename: string, headRefName: string, state: string, isDraft = false) => ({
       number,
       title: `Agent ${number}`,
@@ -79,13 +79,14 @@ describe('githubSource', () => {
       myPullRequests: { issueCount: 1, nodes: [agentPr(72, 'bob', 'User', 'claude/tray-fix', 'SUCCESS', true)] },
     })
     const result = await githubSource({ token: async () => 't', settings: () => DEFAULT_SETTINGS, fetchFn: answer(body) }).poll(ctx)
-    const agents = result.signals.filter((s) => s.lane === 'agents')
-    expect(agents.map((s) => [s.meta?.number, s.kind, s.severity])).toEqual([
-      [70, 'agent-pr-ready', 'attention'],
-      [71, 'agent-pr', 'info'],
-      [72, 'agent-pr', 'info'],
+    const incoming = result.signals.filter((s) => s.lane === 'incoming')
+    expect(incoming.map((s) => [s.meta?.number, s.kind, s.meta?.isAgent, s.meta?.isBot, s.meta?.ci])).toEqual([
+      [70, 'review-requested', true, false, 'SUCCESS'],
+      [70, 'pr', true, false, 'SUCCESS'],
+      [71, 'pr', true, false, 'PENDING'],
+      [72, 'my-pr', true, false, 'SUCCESS'],
     ])
-    expect(result.signals.filter((s) => s.lane === 'incoming')).toEqual([])
+    expect(result.signals.filter((s) => s.lane === 'agents')).toEqual([])
   })
 
   it('splits your pull requests into ready to merge, conflicts and the rest', async () => {
@@ -125,6 +126,14 @@ describe('githubSource', () => {
       [84, 'my-pr', 'info'],
     ])
     expect(incoming[0].meta?.branch).toBe('feature/80')
+  })
+
+  it('says in the notification whether a pull request is new, wants your review or needs changes', () => {
+    const title = (kind: string) =>
+      describeSignal({ id: 'a', source: 'github', lane: 'incoming', kind, severity: 'info', project: 'a/b', title: 'T', at: '', meta: { number: 12, type: 'pr' } })
+    expect(title('pr')).toBe('New pull request #12')
+    expect(title('review-requested')).toBe('Review requested #12')
+    expect(title('changes-requested')).toBe('Changes requested on #12')
   })
 
   it('names new activity by why GitHub sent it', () => {

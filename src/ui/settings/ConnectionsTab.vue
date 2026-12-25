@@ -39,7 +39,7 @@ const parseLinks = (value: string) =>
 </script>
 
 <template>
-  <Group label="Agents" :hint="state.settings.lanes.includes('agents') ? undefined : 'The Agents lane is off in General'">
+  <Group label="Agents" :hint="state.settings.lanes.includes('agents') ? undefined : 'The Agents tab is off in General'">
     <SettingRow label="Claude Code" :hint="state.hooks ? HOOK_LABELS[state.hooks] : 'Checking…'">
       <button v-if="state.hooks !== 'installed'" class="button primary" @click="changeHooks(true)">
         {{ state.hooks === 'outdated' ? 'Update' : 'Install' }}
@@ -85,17 +85,17 @@ const parseLinks = (value: string) =>
     class="flush"
   />
 
-  <Group label="Deploys and errors" :hint="state.settings.lanes.includes('outgoing') ? undefined : 'The Outgoing lane is off in General'">
+  <Group label="Deploys and errors" :hint="state.settings.lanes.includes('outgoing') ? undefined : 'The Ship tab is off in General'">
     <ForgeConnection />
     <SentryConnection />
   </Group>
 
   <Advanced summary="Agent accounts and branches, Sentry projects per site, prompt templates">
     <Group label="Agent pull requests">
-      <SettingRow label="Accounts" hint="Pull requests by these logins show under Agents" stacked>
+      <SettingRow label="Accounts" hint="Pull requests by these logins are marked as agent work" stacked>
         <input class="text-input" type="text" :value="state.settings.agentLogins.join(', ')" @change="save({ agentLogins: lines(text($event)) })" />
       </SettingRow>
-      <SettingRow label="Branch prefixes" hint="Pull requests from these branches show under Agents" stacked>
+      <SettingRow label="Branch prefixes" hint="Pull requests from these branches are marked as agent work" stacked>
         <input
           class="text-input"
           type="text"
@@ -111,7 +111,7 @@ const parseLinks = (value: string) =>
       </SettingRow>
     </Group>
 
-    <Group label="Suggestions">
+    <Group label="Claude actions">
       <SettingRow label="Prompt templates" hint="Markdown files; prompts carry only ids such as repo and PR number, never titles or logs">
         <button class="button" @click="openTemplates()">Open folder</button>
       </SettingRow>

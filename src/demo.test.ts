@@ -11,15 +11,15 @@ describe('demo data', () => {
     const kinds = new Set(signals.map((s) => s.kind))
     for (const kind of LANE_ORDER.incoming) expect(kinds).toContain(kind)
     for (const kind of LANE_ORDER.outgoing) expect(kinds).toContain(kind)
-    for (const kind of LANE_ORDER.agents) if (kind !== 'agent-failed' && kind !== 'agent-pr') expect(kinds).toContain(kind)
+    for (const kind of LANE_ORDER.agents) if (kind !== 'agent-failed') expect(kinds).toContain(kind)
 
     const rules = new Set(
-      suggest({ signals, now: new Date(), sentryOrg: DEMO_SETTINGS.sentryOrg, sentryProjectForSite: DEMO_SETTINGS.sentryProjectForSite }).map(
+      suggest({ signals, sentryOrg: DEMO_SETTINGS.sentryOrg, sentryProjectForSite: DEMO_SETTINGS.sentryProjectForSite }).map(
         (card) => card.rule,
       ),
     )
     expect([...rules].sort()).toEqual(
-      ['agent-pr-ready', 'agent-waiting', 'changes-requested', 'ci-failed', 'conflicting', 'deploy-errors', 'deploy-failed', 'main-failed', 'stale-pr'].sort(),
+      ['agent-pr-ready', 'changes-requested', 'ci-failed', 'conflicting', 'deploy-errors', 'deploy-failed', 'main-failed'],
     )
   })
 })

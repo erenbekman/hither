@@ -2,7 +2,7 @@
 
 > Hither: eski İngilizcede "buraya". "Hither and thither" = gelip giden işler.
 
-Son güncelleme: 14 Ekim 2026
+Son güncelleme: 25 Aralık 2026
 
 ## Özet
 
@@ -50,6 +50,8 @@ Vue panel        [Gelen]  [Giden]  [Agentlar]  [Öneriler]
 
 Gizli pencere kapatılmaz, yalnızca saklanır; bu sayede webview'daki zamanlayıcı panel kapalıyken de çalışır.
 
+**Bildirimler olay bazında (25 Aralık 2026):** Settings → General'da yeni PR, review isteği, merge'e hazır, kırık check gibi olaylar tek tek seçilir (`notifyEvents`); bildirim, ikonun yanıp sönmesi ve menü çubuğu sayısı aynı seçimi izler. Yorum/bahsedilme/atama ve yeni issue varsayılan kapalıdır. Eski `notificationLanes` ilk okumada olaylara çevrilir.
+
 **Tek model: Signal.** Her kaynak kendi verisini aynı şekle çevirir; filtreleme, gruplama, görüldü durumu ve bildirim bu tek tip üzerinde çalışır.
 
 ```ts
@@ -93,7 +95,7 @@ interface Source {
 
 ### Gelen
 
-GHBar'ın beş araması değişmeden taşınır (başkalarının PR/issue'ları, review bekleyenler, changes requested, kendi PR'ların). Tek fark: GHBar bot PR'larını atar, biz agent bot'larını atmayıp **Agentlar** şeridine yönlendiririz. Dependabot gibi bot'lar yine filtrelenir. Sonradan iki arama eklendi: `is:open mentions:@me` ve `is:open assignee:@me` (PR ve issue birlikte, `__typename` ile ayrılır). Kendi PR'ların `reviewDecision` ve `mergeable` alanlarıyla "Ready to Merge" (onaylı, check'ler yeşil, taslak değil) ve "Merge Conflicts" bölümlerine ayrılır. Yedi aramayla sorgu maliyeti hâlâ 2 puan (ölçüldü).
+GHBar'ın beş araması değişmeden taşınır (başkalarının PR/issue'ları, review bekleyenler, changes requested, kendi PR'ların). Tek fark: GHBar bot PR'larını atar, biz agent bot'larını atmayıp "Agent" etiketiyle Gelen'de gösteririz. Dependabot gibi bot'lar yine filtrelenir. Sonradan iki arama eklendi: `is:open mentions:@me` ve `is:open assignee:@me` (PR ve issue birlikte, `__typename` ile ayrılır). Kendi PR'ların `reviewDecision` ve `mergeable` alanlarıyla "Ready to Merge" (onaylı, check'ler yeşil, taslak değil) ve "Merge Conflicts" bölümlerine ayrılır. Yedi aramayla sorgu maliyeti hâlâ 2 puan (ölçüldü).
 
 ### Giden (Ship)
 
@@ -112,12 +114,14 @@ Doğrulanan uç noktalar:
 
 ### Agentlar
 
+**Karar (25 Aralık 2026):** Agentlar şeridi varsayılan kapalıdır; Settings → General'dan açılır. Kapalıyken "Needs you", bekleme hatırlatması ve ⌥⌘J kısayolu da kapanır; hook dinleyicisi repo ↔ klasör eşlemesi için çalışmayı sürdürür. `idle_prompt` artık "seni bekliyor" sayılmaz, bekleme başına tek hatırlatma gider. Agent PR'ları Incoming'dedir ve kendi türleriyle (yeni PR, review isteği…) bildirilir. Aşağıdaki M3 notlarında bununla çelişen yerler için bu karar geçerlidir.
+
 Claude Code `http` tipinde hook destekliyor: olayın JSON'unu doğrudan bir URL'e POST ediyor ve bağlantı hatası Claude Code'u bloklamıyor. Uygulama kapalıyken Claude Code etkilenmez.
 
 | Hook olayı | Oturum durumu | Panelde |
 | --- | --- | --- |
 | `SessionStart` | Çalışıyor | Repo adı (`cwd`'den), başlangıç saati |
-| `Notification` → `permission_prompt`, `agent_needs_input`, `idle_prompt` | **Seni bekliyor** | Yeşil satır + bildirim; kaç dakikadır beklediği |
+| `Notification` → `permission_prompt`, `agent_needs_input` | **Seni bekliyor** | Yeşil satır + bildirim; kaç dakikadır beklediği |
 | `Stop` / `Notification` → `agent_completed` | Tur bitti | Gri; tıklayınca terminale dön |
 | `StopFailure` | Hata | Kırmızı satır |
 | `SessionEnd` | Kapandı | Listeden düşer |
@@ -132,7 +136,7 @@ Kurulum: "Hook'ları kur" butonu `~/.claude/settings.json` dosyasına kendi blo�
 - Agent PR varsayılanları gerçek PR'lardan doğrulandı (14 Ekim 2026): GraphQL login'leri `claude`, `copilot-swe-agent`, `chatgpt-codex-connector`, `devin-ai-integration`, `google-labs-jules`, `cursor`; branch önekleri `claude/`, `copilot/`, `codex/`.
 - GraphQL maliyeti agent PR'ların check durumu eklenince 2 puana çıktı (son commit yalnız `prs` ve `myPullRequests` aramalarında okunur); 5 dk aralıkla saatte 24 puan = %0.48.
 
-Agent PR'ları: yazarı bilinen agent hesaplarından biri olan ya da `claude/` gibi agent branch önekiyle açılmış PR'lar bu şeride taşınır. Hesap listesi ayarlardan düzenlenir; varsayılan login adları M3'te gerçek PR'lardan doğrulanacak. Checks yeşil ve draft değilse durum "review'e hazır" olur.
+Agent PR'ları: yazarı bilinen agent hesaplarından biri olan ya da `claude/` gibi agent branch önekiyle açılmış PR'lar Gelen'de "Agent" etiketi alır. Hesap listesi ayarlardan düzenlenir; varsayılan login adları M3'te gerçek PR'lardan doğrulanacak. Checks yeşil ve draft değilse durum "review'e hazır" olur.
 
 ## Claude Code öneri katmanı
 
@@ -158,6 +162,8 @@ Agent PR'ları: yazarı bilinen agent hesaplarından biri olan ya da `claude/` g
 
 **Güvenlik:** PR başlığı, log ve hata metni asla shell komutuna gömülmez. Prompt yalnızca kimlikleri (repo, PR numarası, Sentry issue id) taşır, içeriği Claude kendisi `gh` ve API ile okur. Şablonlar "push etme, önce planı göster" satırıyla başlar.
 
+**Karar (25 Aralık 2026):** Suggestions sekmesi kalktı; panelde Pull Requests (Gelen) ve Ship (Giden) sekmeleri var, Agents açılırsa üçüncü olur. Claude aksiyonları ilgili satırın menüsünde: sağ tık ya da satırdaki ⋯. Yalnız link açan ya da terminale götüren kartlar (yanıtsız PR, bekleyen agent) kaldırıldı, satıra tıklamak aynı işi yapıyor. Deploy sonrası hata, deploy satırında "Errors after deploy" etiketiyle görünür. Özet, hata ve klasör sorusu listenin üstünde açılır. Aşağıdaki notlarda bununla çelişen yerler için bu karar geçerlidir.
+
 **Uygulandı (M4):**
 - Kurallar saf TS'te (`core/suggestions.ts`); kartlar panelde zaten olan sinyallerden üretilir, ek API isteği yoktur. Deploy–hata korelasyonu Forge sitesi ↔ Sentry projesi eşlemesiyle yapılır (Settings → Sentry).
 - Şablonlar `~/Library/Application Support/dev.hither.app/templates/*.md` dosyalarıdır; ilk açılışta varsayılanlar yazılır, sonra kullanıcının düzenlemesi korunur. `renderTemplate` yalnızca kimlik biçimli değerleri (`[\w./#:@,+-]+`) kabul eder; başlık ya da log gibi serbest metin prompt'a giremez.
@@ -165,7 +171,7 @@ Agent PR'ları: yazarı bilinen agent hesaplarından biri olan ya da `claude/` g
 - Forge deploy logu Hither tarafından çekilir, ayrı bir `0600` dosyaya yazılır; prompt'a yalnızca dosya yolu girer.
 - `claude -p` yalnız `Read`, `Grep`, `Glob` araçlarıyla ve MCP sunucusu olmadan çalışır (`--tools`, `--strict-mcp-config`); ağa çıkabilen araç yoktur. PR'ın açıklamasını ve diff'ini Hither GitHub API'den alıp `<pull-request>` bloğu olarak prompt'un sonuna ekler; 2 dakika zaman aşımı. Sonuç kart başına `suggestions.json`'da önbelleklenir.
 - Repo ↔ klasör eşlemesi hook `cwd`'sinden `git rev-parse --show-toplevel` ve `git remote get-url origin` ile öğrenilir; elle girilen yol da aynı kontrolden geçer (remote repo ile eşleşmezse reddedilir).
-- Kapı ölçümü: kart aksiyonları `suggestions.json`'da tarihleriyle tutulur; Suggestions sekmesinin altında son 7 günün sayısı görünür.
+- Kapı ölçümü: kart aksiyonları `suggestions.json`'da tarihleriyle tutulur, son 7 gün saklanır; panelde gösterilmez.
 
 ## Yol haritası
 

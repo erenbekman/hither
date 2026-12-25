@@ -92,7 +92,7 @@ export interface BoardDeps {
   watching?: () => boolean
   settings: () => Settings
   order: Record<Lane, readonly string[]>
-  isLoud: (signal: Signal) => boolean
+  isLoud: (kind: string) => boolean
   ambient?: (signal: Signal) => boolean
   describe: (signal: Signal) => string
   recovery: RecoveryRule
@@ -138,7 +138,7 @@ export function createBoard(state: BoardState, deps: BoardDeps) {
     for (const lane of LANES) {
       state.laneBadges[lane] = state.lanes[lane]
         .flatMap((section) => section.signals)
-        .filter((signal) => state.unseen[signal.id] && deps.isLoud(signal)).length
+        .filter((signal) => state.unseen[signal.id] && deps.isLoud(signal.kind)).length
     }
     state.badge = LANES.reduce((sum, lane) => sum + state.laneBadges[lane], 0)
     if (state.badge === 0) attention = false
@@ -147,10 +147,11 @@ export function createBoard(state: BoardState, deps: BoardDeps) {
 
   function updateTray() {
     const critical = LANES.some((lane) =>
-      state.lanes[lane].some((section) => section.signals.some((s) => s.severity === 'critical' && state.unseen[s.id] && deps.isLoud(s))),
+      state.lanes[lane].some((section) => section.signals.some((s) => s.severity === 'critical' && state.unseen[s.id] && deps.isLoud(s.kind))),
     )
     const waiting = waitingQueue(state.lanes.agents.flatMap((section) => section.signals), now()).length
-    const agents = deps.settings().trayCount === 'agents'
+    const { trayCount, lanes } = deps.settings()
+    const agents = trayCount === 'agents' && lanes.includes('agents')
     const alert = critical || attention || (agents && waiting > 0)
     deps.setTray(agents ? waiting : state.badge, alert ? 'alert' : state.problems.length > 0 ? 'error' : 'normal')
   }
@@ -208,6 +209,8 @@ export function createBoard(state: BoardState, deps: BoardDeps) {
     }
   }
 
+  const loudFirst = (order: readonly string[]) => [...order.filter((kind) => deps.isLoud(kind)), ...order.filter((kind) => !deps.isLoud(kind))]
+
   function arrange(candidates: Signal[], at: Date): Record<Lane, Section[]> {
     const settings = deps.settings()
     const all = candidates.filter((signal) => !deps.seen.isSnoozed(signal.id, at))
@@ -220,7 +223,7 @@ export function createBoard(state: BoardState, deps: BoardDeps) {
     return Object.fromEntries(
       LANES.map((lane) => [
         lane,
-        settings.lanes.includes(lane) ? buildSections(all.filter((s) => s.lane === lane), { ...options, order: deps.order[lane] }) : [],
+        settings.lanes.includes(lane) ? buildSections(all.filter((s) => s.lane === lane), { ...options, order: deps.order[lane], claimOrder: loudFirst(deps.order[lane]) }) : [],
       ]),
     ) as Record<Lane, Section[]>
   }
@@ -243,20 +246,19 @@ export function createBoard(state: BoardState, deps: BoardDeps) {
     deps.seen.wake(at)
     const lanes = arrange(returned, at)
     const shown = LANES.flatMap((lane) => lanes[lane].flatMap((section) => section.signals))
-    const fullOrder = LANES.flatMap((lane) => deps.order[lane])
+    const fullOrder = loudFirst(LANES.flatMap((lane) => deps.order[lane]))
     deps.seen.promote(new Map(LANES.flatMap((lane) => lanes[lane].flatMap((section) => section.signals.map((s) => [s.id, section.kind] as const)))), fullOrder)
 
     const quietSources = new Set(
       outcomes.filter(([id, ok]) => ok && deps.seen.markFirstRunDone(id)).map(([id]) => id),
     )
     const quietIds = new Set([...quietSources].flatMap((id) => (signals.get(id) ?? []).map((signal) => signal.id)))
-    const fresh = deps.seen.unnotified(shown.filter((signal) => deps.isLoud(signal) && !quietIds.has(signal.id)))
+    const fresh = deps.seen.unnotified(shown.filter((signal) => deps.isLoud(signal.kind) && !quietIds.has(signal.id)))
     deps.seen.markNotified(shown.map((signal) => signal.id))
     const arrived = fresh.length > 0 && !deps.watching?.()
     if (arrived) attention = true
     await persist()
-    const audible = fresh.filter((signal) => canNotify(settings, signal.lane, at))
-    if (audible.length > 0) deps.notify(notificationsFor(audible, deps.describe))
+    if (fresh.length > 0 && canNotify(settings, at)) deps.notify(notificationsFor(fresh, deps.describe))
 
     state.lanes = lanes
     if (!only && outcomes.some(([, ok]) => ok)) state.lastRefresh = at.toISOString()

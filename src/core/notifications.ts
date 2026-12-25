@@ -1,5 +1,5 @@
 import type { Settings } from './settings'
-import type { Lane, Signal } from './types'
+import type { Signal } from './types'
 
 export interface NotificationSpec {
   title: string
@@ -32,10 +32,8 @@ export function isQuietTime(start: string, end: string, now: Date): boolean {
 }
 
 export function canNotify(
-  settings: Pick<Settings, 'notifications' | 'notificationLanes' | 'quietHours' | 'quietStart' | 'quietEnd'>,
-  lane: Lane,
+  settings: Pick<Settings, 'notifications' | 'quietHours' | 'quietStart' | 'quietEnd'>,
   now: Date,
 ): boolean {
-  if (!settings.notifications || !settings.notificationLanes.includes(lane)) return false
-  return !(settings.quietHours && isQuietTime(settings.quietStart, settings.quietEnd, now))
+  return settings.notifications && !(settings.quietHours && isQuietTime(settings.quietStart, settings.quietEnd, now))
 }

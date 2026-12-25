@@ -37,10 +37,13 @@ describe('applyHookEvent', () => {
     expect(play([0, event('SessionStart')], [4, event('PostToolUse')]).s1).toMatchObject({ since: at(0).toISOString(), updatedAt: at(4).toISOString() })
   })
 
-  it('finishes a turn on Stop and waits again on the idle prompt', () => {
+  it('finishes a turn on Stop and does not count the idle prompt as waiting', () => {
     const steps: [number, HookEvent][] = [[0, event('UserPromptSubmit')], [2, event('Stop')]]
     expect(play(...steps).s1.state).toBe('done')
-    expect(play(...steps, [3, event('Notification', { notification_type: 'idle_prompt' })]).s1.state).toBe('waiting')
+    expect(play(...steps, [3, event('Notification', { notification_type: 'idle_prompt' })]).s1).toMatchObject({ state: 'done', since: at(2).toISOString() })
+    expect(play(steps[0], [3, event('Notification', { notification_type: 'idle_prompt' })]).s1.state).toBe('done')
+    const asked = event('Notification', { notification_type: 'permission_prompt' })
+    expect(play([0, asked], [3, event('Notification', { notification_type: 'idle_prompt' })]).s1.state).toBe('waiting')
   })
 
   it('marks a failed turn with the error', () => {

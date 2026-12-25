@@ -63,18 +63,16 @@ describe('canNotify', () => {
   const night = new Date(2026, 9, 14, 23, 0)
   const noon = new Date(2026, 9, 14, 12, 0)
 
-  it('follows the main switch and the lane switches', () => {
-    expect(canNotify(DEFAULT_SETTINGS, 'incoming', noon)).toBe(true)
-    expect(canNotify({ ...DEFAULT_SETTINGS, notifications: false }, 'incoming', noon)).toBe(false)
-    expect(canNotify({ ...DEFAULT_SETTINGS, notificationLanes: ['outgoing'] }, 'incoming', noon)).toBe(false)
-    expect(canNotify({ ...DEFAULT_SETTINGS, notificationLanes: ['outgoing'] }, 'outgoing', noon)).toBe(true)
+  it('follows the main switch', () => {
+    expect(canNotify(DEFAULT_SETTINGS, noon)).toBe(true)
+    expect(canNotify({ ...DEFAULT_SETTINGS, notifications: false }, noon)).toBe(false)
   })
 
   it('stays silent during quiet hours only when they are on', () => {
     const quiet = { ...DEFAULT_SETTINGS, quietHours: true, quietStart: '22:00', quietEnd: '08:00' }
-    expect(canNotify(quiet, 'outgoing', night)).toBe(false)
-    expect(canNotify(quiet, 'outgoing', noon)).toBe(true)
-    expect(canNotify({ ...quiet, quietHours: false }, 'outgoing', night)).toBe(true)
+    expect(canNotify(quiet, night)).toBe(false)
+    expect(canNotify(quiet, noon)).toBe(true)
+    expect(canNotify({ ...quiet, quietHours: false }, night)).toBe(true)
   })
 })
 

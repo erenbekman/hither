@@ -21,6 +21,8 @@ const props = defineProps<{
   empty: string
   emptyHint?: string
   query?: string
+  actionable: ReadonlySet<string>
+  deploysWithErrors: ReadonlySet<string>
 }>()
 
 const expanded = reactive<Record<string, boolean>>({})
@@ -40,6 +42,8 @@ const problems = computed(() => {
 })
 const notices = computed(() => props.state.notices.filter((notice) => notice.lanes.includes(props.lane)))
 
+const chipOf = (signal: Signal): ReturnType<typeof chipFor> =>
+  props.deploysWithErrors.has(signal.id) ? { label: 'Errors after deploy', tone: 'red' } : chipFor(signal)
 const isUnseen = (signal: Signal) => !!props.state.unseen[signal.id]
 const avatarOf = (signal: Signal) =>
   signal.source === 'github' && signal.actor && !signal.kind.startsWith('ci-')
@@ -78,7 +82,8 @@ const staleAge = (at: string) => {
           v-if="row.type === 'item'"
           :title="row.signal.title"
           :subtitle="subtitle(row.signal)"
-          :chip="chipFor(row.signal)"
+          :chip="chipOf(row.signal)"
+          :actionable="actionable.has(row.signal.id)"
           :age="ago(row.signal.at, now)"
           :spoken-age="spokenAge(row.signal.at, now)"
           :severity="row.signal.severity"
@@ -107,7 +112,8 @@ const staleAge = (at: string) => {
               nested
               :title="signal.title"
               :subtitle="subtitle(signal)"
-              :chip="chipFor(signal)"
+              :chip="chipOf(signal)"
+              :actionable="actionable.has(signal.id)"
               :age="ago(signal.at, now)"
               :spoken-age="spokenAge(signal.at, now)"
               :severity="signal.severity"

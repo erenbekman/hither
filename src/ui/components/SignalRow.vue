@@ -19,6 +19,7 @@ const props = defineProps<{
   count?: number
   expanded?: boolean
   nested?: boolean
+  actionable?: boolean
 }>()
 defineEmits<{ activate: []; menu: [] }>()
 
@@ -39,41 +40,70 @@ const label = computed(() =>
 </script>
 
 <template>
-  <button
-    class="row"
-    data-row
-    :class="[severity, { unseen, nested, overdue, group }]"
-    :aria-label="label"
-    :aria-expanded="group ? !!expanded : undefined"
-    @click="$emit('activate')"
-    @contextmenu.prevent="$emit('menu')"
-  >
-    <span v-if="group" class="tile folder" aria-hidden="true">
-      <svg viewBox="0 0 16 16"><path d="M1.5 4.5a1 1 0 0 1 1-1h3.6l1.4 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" /></svg>
-    </span>
-    <Avatar v-else-if="avatar" class="avatar" :login="avatar.login" :url="avatar.url" :size="26" />
-    <span v-else class="tile" :class="symbol?.tone ?? 'gray'" aria-hidden="true">{{ symbol?.glyph ?? '•' }}</span>
-
-    <span class="text">
-      <span class="title">{{ title }}</span>
-      <span v-if="!group && (chip || subtitle)" class="meta">
-        <span v-if="chip" class="chip" :class="chip.tone">{{ chip.label }}</span>
-        <span class="detail">{{ subtitle }}</span>
+  <div class="wrap">
+    <button
+      class="row"
+      data-row
+      :class="[severity, { unseen, nested, overdue, group }]"
+      :aria-label="label"
+      :aria-expanded="group ? !!expanded : undefined"
+      @click="$emit('activate')"
+      @contextmenu.prevent="$emit('menu')"
+    >
+      <span v-if="group" class="tile folder" aria-hidden="true">
+        <svg viewBox="0 0 16 16"><path d="M1.5 4.5a1 1 0 0 1 1-1h3.6l1.4 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" /></svg>
       </span>
-    </span>
+      <Avatar v-else-if="avatar" class="avatar" :login="avatar.login" :url="avatar.url" :size="26" />
+      <span v-else class="tile" :class="symbol?.tone ?? 'gray'" aria-hidden="true">{{ symbol?.glyph ?? '•' }}</span>
 
-    <template v-if="group">
-      <span class="count num" :class="{ new: unseen }">{{ count }}</span>
-      <span class="chevron" :class="{ expanded }" aria-hidden="true">›</span>
-    </template>
-    <template v-else>
-      <span class="age num">{{ age }}</span>
-      <span class="dot" :class="{ on: unseen }" aria-hidden="true" />
-    </template>
-  </button>
+      <span class="text">
+        <span class="title">{{ title }}</span>
+        <span v-if="!group && (chip || subtitle)" class="meta">
+          <span v-if="chip" class="chip" :class="chip.tone">{{ chip.label }}</span>
+          <span class="detail">{{ subtitle }}</span>
+        </span>
+      </span>
+
+      <template v-if="group">
+        <span class="count num" :class="{ new: unseen }">{{ count }}</span>
+        <span class="chevron" :class="{ expanded }" aria-hidden="true">›</span>
+      </template>
+      <template v-else>
+        <span class="age num">{{ age }}</span>
+        <span class="dot" :class="{ on: unseen }" aria-hidden="true" />
+      </template>
+    </button>
+    <button v-if="actionable" class="actions" title="Actions" :aria-label="`Actions for ${title}`" aria-haspopup="menu" @click="$emit('menu')">⋯</button>
+  </div>
 </template>
 
 <style scoped>
+.wrap {
+  position: relative;
+}
+
+.actions {
+  position: absolute;
+  right: 12px;
+  bottom: 5px;
+  width: 24px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg-3);
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.actions:hover,
+.actions:focus-visible {
+  outline: none;
+  background: var(--fill-selected);
+  color: var(--fg);
+}
+
 .row {
   display: flex;
   align-items: flex-start;

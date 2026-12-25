@@ -19,8 +19,6 @@ export const KIND_ORDER = [
 ] as const
 export type GitHubKind = (typeof KIND_ORDER)[number]
 
-export const QUIET_KINDS: readonly string[] = ['my-pr']
-
 export const CI_RECOVERY = {
   passing: 'ci-passed',
   failing: ['ci-main-failed', 'ci-failed'],
@@ -69,7 +67,7 @@ export function myPullRequestKind(item: Item): GitHubKind {
   return 'my-pr'
 }
 
-export function toSignal(item: Item, kind: GitHubKind): Signal {
+export function toSignal(item: Item, kind: GitHubKind, agent?: { ci?: string }): Signal {
   return {
     id: item.url,
     source: 'github',
@@ -81,7 +79,7 @@ export function toSignal(item: Item, kind: GitHubKind): Signal {
     url: item.url,
     actor: item.authorLogin,
     at: item.createdAt,
-    meta: { number: item.number, type: item.type, isDraft: item.isDraft, isBot: item.authorIsBot, avatar: item.authorAvatar, branch: item.headRef },
+    meta: { number: item.number, type: item.type, isDraft: item.isDraft, isBot: item.authorIsBot && !agent, avatar: item.authorAvatar, branch: item.headRef, ...(agent ? { isAgent: true, ci: agent.ci } : {}) },
   }
 }
 
@@ -133,27 +131,12 @@ export function isAgentPullRequest(item: Item, settings: Pick<Settings, 'agentLo
   return item.headRef !== undefined && settings.agentBranchPrefixes.some((prefix) => item.headRef!.startsWith(prefix))
 }
 
-export function agentPullRequest(item: Item): Signal {
-  const ready = item.ci === 'SUCCESS' && !item.isDraft
-  return {
-    id: `agent-pr:${item.url}`,
-    source: 'github',
-    lane: 'agents',
-    kind: ready ? 'agent-pr-ready' : 'agent-pr',
-    severity: ready ? 'attention' : 'info',
-    project: item.repository,
-    title: item.title,
-    url: item.url,
-    actor: item.authorLogin,
-    at: item.createdAt,
-    meta: { number: item.number, isDraft: item.isDraft, ci: item.ci, branch: item.headRef, avatar: item.authorAvatar },
-  }
-}
-
 export function describeSignal(signal: Signal): string {
   switch (signal.kind) {
-    case 'agent-pr-ready':
-      return `Agent PR ready #${signal.meta?.number}`
+    case 'review-requested':
+      return `Review requested #${signal.meta?.number}`
+    case 'changes-requested':
+      return `Changes requested on #${signal.meta?.number}`
     case 'ci-main-failed':
       return `${signal.meta?.branch ?? 'main'} is red`
     case 'ci-failed':
@@ -191,18 +174,16 @@ export function githubSource(deps: {
       const watched = settings.watchedRepos
       const snapshot = await fetchSnapshot(token, queries, { fetchFn: deps.fetchFn, signal: ctx.signal, watched })
 
-      const agentPrs = new Map<string, Signal>()
+      const checks = new Map(Object.values(snapshot.searches).flatMap((items) => items.flatMap((item) => (item.ci ? [[item.url, item.ci] as const] : []))))
       const signals = (Object.keys(SEARCH_KIND) as SearchKey[]).flatMap((key) =>
-        snapshot.searches[key].flatMap((item) => {
-          if (item.type === 'pr' && isAgentPullRequest(item, settings)) {
-            const known = agentPrs.get(item.url)
-            if (!known || (known.meta?.ci === undefined && item.ci !== undefined)) agentPrs.set(item.url, agentPullRequest(item))
-            return []
-          }
-          return [toSignal(item, key === 'myPullRequests' ? myPullRequestKind(item) : SEARCH_KIND[key])]
-        }),
+        snapshot.searches[key].map((item) =>
+          toSignal(
+            item,
+            key === 'myPullRequests' ? myPullRequestKind(item) : SEARCH_KIND[key],
+            item.type === 'pr' && isAgentPullRequest(item, settings) ? { ci: checks.get(item.url) } : undefined,
+          ),
+        ),
       )
-      signals.push(...agentPrs.values())
       for (const item of snapshot.searches.myPullRequests) {
         const ci = pullRequestCi(item)
         if (ci) signals.push(ci)

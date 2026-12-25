@@ -43,7 +43,7 @@ export type Sessions = Record<string, Session>
 export const STALE_SESSION_MS = 12 * 3_600_000
 export const FINISHED_TURN_MS = 30 * 60_000
 
-const WAITING = new Set(['permission_prompt', 'idle_prompt', 'agent_needs_input', 'elicitation_dialog', 'elicitation_url_dialog'])
+const WAITING = new Set(['permission_prompt', 'agent_needs_input', 'elicitation_dialog', 'elicitation_url_dialog'])
 
 const knownAgent = (agent: unknown) => AGENTS.find((known) => known === agent)
 export const agentName = (agent: unknown) => {
@@ -64,6 +64,7 @@ function transition(session: Session | undefined, event: HookEvent): Pick<Sessio
       if (event.notification_type && WAITING.has(event.notification_type)) {
         return { state: 'waiting', message: event.message ?? undefined }
       }
+      if (event.notification_type === 'idle_prompt') return session?.state === 'running' ? { state: 'done' } : undefined
       return event.notification_type === 'agent_completed' ? { state: 'done' } : undefined
     case 'Stop':
       return { state: 'done' }

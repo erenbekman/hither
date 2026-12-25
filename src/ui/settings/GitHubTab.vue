@@ -114,7 +114,7 @@ function addRepo() {
           <button class="button" :disabled="!accountName(newAccount)">Add</button>
         </form>
       </SettingRow>
-      <SettingRow label="Watch the main branch of" hint="owner/name, one per line; a red build shows under Outgoing" stacked>
+      <SettingRow label="Watch the main branch of" hint="owner/name, one per line; a red build shows under Ship" stacked>
         <textarea class="text-input" rows="2" :value="state.settings.watchedRepos.join('\n')" @change="save({ watchedRepos: lines(text($event)) })" />
       </SettingRow>
     </Group>

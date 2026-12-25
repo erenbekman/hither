@@ -5,10 +5,23 @@ export type Terminal = (typeof TERMINALS)[number]
 const TERM_PROGRAMS: Record<string, Terminal> = { 'iTerm.app': 'iTerm', Apple_Terminal: 'Terminal', ghostty: 'Ghostty', WarpTerminal: 'Warp' }
 export const terminalFor = (termProgram: string | null | undefined): Terminal | undefined =>
   termProgram && Object.hasOwn(TERM_PROGRAMS, termProgram) ? TERM_PROGRAMS[termProgram] : undefined
-export const LANE_IDS = ['incoming', 'outgoing', 'agents', 'suggestions'] as const
+export const LANE_IDS = ['incoming', 'outgoing', 'agents'] as const
 export type LaneId = (typeof LANE_IDS)[number]
 export const QUOTA_VISIBILITY = ['never', 'low', 'always'] as const
 export type QuotaVisibility = (typeof QUOTA_VISIBILITY)[number]
+export const NOTIFY_EVENTS = {
+  'new-pr': 'incoming',
+  review: 'incoming',
+  'my-pr-blocked': 'incoming',
+  'ready-to-merge': 'incoming',
+  activity: 'incoming',
+  issue: 'incoming',
+  checks: 'outgoing',
+  production: 'outgoing',
+  agents: 'agents',
+} as const satisfies Record<string, Lane>
+export type NotifyEvent = keyof typeof NOTIFY_EVENTS
+export const NOTIFY_EVENT_IDS = Object.keys(NOTIFY_EVENTS) as NotifyEvent[]
 export const TRAY_COUNTS = ['all', 'agents'] as const
 export type TrayCount = (typeof TRAY_COUNTS)[number]
 
@@ -34,7 +47,7 @@ export interface Settings {
   agentBranchPrefixes: string[]
   sentryProjectForSite: Record<string, string>
   terminal: Terminal
-  notificationLanes: Lane[]
+  notifyEvents: NotifyEvent[]
   quietHours: boolean
   quietStart: string
   quietEnd: string
@@ -69,15 +82,15 @@ export const DEFAULT_SETTINGS: Settings = {
   agentBranchPrefixes: ['claude/', 'copilot/', 'codex/'],
   sentryProjectForSite: {},
   terminal: 'iTerm',
-  notificationLanes: ['incoming', 'outgoing', 'agents'],
+  notifyEvents: ['new-pr', 'review', 'my-pr-blocked', 'ready-to-merge', 'checks', 'production', 'agents'],
   quietHours: false,
   quietStart: '22:00',
   quietEnd: '08:00',
   quotaVisibility: 'low',
   reviewOverdueHours: 24,
   onboarded: false,
-  lanes: [...LANE_IDS],
-  trayCount: 'agents',
+  lanes: ['incoming', 'outgoing'],
+  trayCount: 'all',
   waitingReminderMinutes: 2,
   nextAgentShortcut: 'Alt+Command+KeyJ',
 }
@@ -88,13 +101,18 @@ const isStringRecord = (value: unknown): value is Record<string, string> =>
 const isStringList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 
-const LANES: Lane[] = ['incoming', 'outgoing', 'agents']
-const isLaneList = (value: unknown) => Array.isArray(value) && value.every((entry) => LANES.includes(entry))
 const isClockTime = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+
+function chosenEvents(raw: Record<string, unknown>): NotifyEvent[] {
+  const { notifyEvents, notificationLanes } = raw
+  if (Array.isArray(notifyEvents)) return NOTIFY_EVENT_IDS.filter((event) => notifyEvents.includes(event))
+  if (Array.isArray(notificationLanes)) return DEFAULT_SETTINGS.notifyEvents.filter((event) => notificationLanes.includes(NOTIFY_EVENTS[event]))
+  return [...DEFAULT_SETTINGS.notifyEvents]
+}
 
 function chosenLanes(value: unknown): LaneId[] {
   const chosen = Array.isArray(value) ? LANE_IDS.filter((lane) => value.includes(lane)) : []
-  return chosen.length > 0 ? chosen : [...LANE_IDS]
+  return chosen.length > 0 ? chosen : [...DEFAULT_SETTINGS.lanes]
 }
 
 export function normalizeSettings(raw: Record<string, unknown>): Settings {
@@ -127,7 +145,7 @@ export function normalizeSettings(raw: Record<string, unknown>): Settings {
     agentBranchPrefixes: pick('agentBranchPrefixes', isStringList).filter((prefix) => prefix.length > 0),
     sentryProjectForSite: pick('sentryProjectForSite', isStringRecord),
     terminal: pick('terminal', (value) => TERMINALS.includes(value as Terminal)),
-    notificationLanes: pick('notificationLanes', isLaneList),
+    notifyEvents: chosenEvents(raw),
     quietHours: pick('quietHours', isBool),
     quietStart: pick('quietStart', isClockTime),
     quietEnd: pick('quietEnd', isClockTime),
@@ -137,7 +155,7 @@ export function normalizeSettings(raw: Record<string, unknown>): Settings {
     lanes: chosenLanes(raw.lanes),
     waitingReminderMinutes: pick('waitingReminderMinutes', isCount),
     nextAgentShortcut: pick('nextAgentShortcut', isText),
-    trayCount: TRAY_COUNTS.includes(raw.trayCount as TrayCount) ? (raw.trayCount as TrayCount) : raw.onboarded === true ? 'all' : 'agents',
+    trayCount: pick('trayCount', (value) => TRAY_COUNTS.includes(value as TrayCount)),
   }
 }
 

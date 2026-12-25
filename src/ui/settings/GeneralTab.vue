@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue'
-import type { LaneId, TrayCount } from '../../core/settings'
+import { computed, onUnmounted, ref } from 'vue'
+import { NOTIFY_EVENT_IDS, NOTIFY_EVENTS, type LaneId, type NotifyEvent, type TrayCount } from '../../core/settings'
 import { acceleratorFrom, shortcutLabel } from '../../core/shortcut'
-import type { Lane } from '../../core/types'
-import { LANE_ORDER, SECTION_TITLES } from '../../lanes'
+import { EVENTS, LANE_LABELS, LANE_ORDER, SECTION_TITLES } from '../../lanes'
 import Banner from '../components/Banner.vue'
 import Group from '../components/Group.vue'
 import Toggle from '../components/Toggle.vue'
@@ -15,16 +14,14 @@ const { state, save, updates, changeLaunchAtLogin, openNotificationSettings } = 
 const INTERVALS = [1, 2, 5, 10, 15, 30]
 const REMINDERS = [1, 2, 5, 10]
 const LANES: { id: LaneId; label: string; hint: string }[] = [
-  { id: 'incoming', label: 'Incoming', hint: 'Pull requests and issues waiting on you' },
-  { id: 'outgoing', label: 'Outgoing', hint: 'Your checks, deploys and production errors' },
-  { id: 'agents', label: 'Agents', hint: 'Coding agent sessions and agent pull requests' },
-  { id: 'suggestions', label: 'Suggestions', hint: 'One-click next steps, such as fixing a red build in Claude' },
+  { id: 'incoming', label: LANE_LABELS.incoming, hint: 'Pull requests and issues waiting on you' },
+  { id: 'outgoing', label: LANE_LABELS.outgoing, hint: 'Your checks, deploys and production errors' },
+  { id: 'agents', label: LANE_LABELS.agents, hint: 'Coding agent sessions, and a nudge when one needs your permission or an answer' },
 ]
-const NOTIFYING: { lane: Lane; label: string }[] = [
-  { lane: 'incoming', label: 'Incoming' },
-  { lane: 'outgoing', label: 'Outgoing' },
-  { lane: 'agents', label: 'Agents' },
-]
+const agentsOn = computed(() => state.settings.lanes.includes('agents'))
+const shownLanes = computed(() => LANES.filter((lane) => state.settings.lanes.includes(lane.id)))
+const events = computed(() => NOTIFY_EVENT_IDS.filter((event) => state.settings.lanes.includes(NOTIFY_EVENTS[event])))
+const isHidden = (event: NotifyEvent) => EVENTS[event].kinds.every((kind) => state.settings.hiddenKinds.includes(kind))
 const clock = (event: Event) => (event.target as HTMLInputElement).value
 const checked = (event: Event) => (event.target as HTMLInputElement).checked
 const isLastLane = (id: LaneId) => state.settings.lanes.length === 1 && state.settings.lanes[0] === id
@@ -61,7 +58,7 @@ onUnmounted(stopRecording)
 </script>
 
 <template>
-  <Group label="Lanes">
+  <Group label="Tabs">
     <SettingRow v-for="lane in LANES" :key="lane.id" :label="lane.label" :hint="lane.hint">
       <Toggle
         :label="lane.label"
@@ -72,6 +69,31 @@ onUnmounted(stopRecording)
     </SettingRow>
   </Group>
 
+  <Group label="Notifications" hint="The menu bar counts the same things">
+    <SettingRow label="Send notifications" hint="When off, the menu bar still counts what is on below">
+      <Toggle label="Send notifications" :model-value="state.settings.notifications" @update:model-value="save({ notifications: $event })" />
+    </SettingRow>
+    <SettingRow v-for="event in events" :key="event" :label="EVENTS[event].label" :hint="isHidden(event) ? 'Hidden in Advanced → Sections' : undefined">
+      <Toggle
+        :label="EVENTS[event].label"
+        :model-value="state.settings.notifyEvents.includes(event) && !isHidden(event)"
+        :disabled="isHidden(event)"
+        @update:model-value="save({ notifyEvents: toggleIn(state.settings.notifyEvents, event, $event) as NotifyEvent[] })"
+      />
+    </SettingRow>
+  </Group>
+  <Banner
+    v-if="state.notificationsBlocked && state.settings.notifications"
+    tone="warning"
+    text="macOS is blocking Hither's notifications"
+    detail="Turn on Allow notifications for Hither in System Settings."
+    class="flush"
+  >
+    <template #action>
+      <button class="button" @click="openNotificationSettings()">Open System Settings</button>
+    </template>
+  </Banner>
+
   <Group>
     <SettingRow label="Refresh every">
       <select :value="state.settings.refreshMinutes" @change="save({ refreshMinutes: Number(($event.target as HTMLSelectElement).value) })">
@@ -81,13 +103,13 @@ onUnmounted(stopRecording)
         </option>
       </select>
     </SettingRow>
-    <SettingRow label="Menu bar count">
+    <SettingRow v-if="agentsOn" label="Menu bar count">
       <select :value="state.settings.trayCount" @change="save({ trayCount: ($event.target as HTMLSelectElement).value as TrayCount })">
         <option value="agents">Agents waiting on you</option>
-        <option value="all">All unseen items</option>
+        <option value="all">Everything chosen above</option>
       </select>
     </SettingRow>
-    <SettingRow label="Remind about a waiting agent" hint="Once, when an agent has waited this long">
+    <SettingRow v-if="agentsOn" label="Remind about a waiting agent" hint="Once, when an agent has waited this long">
       <select :value="state.settings.waitingReminderMinutes" @change="save({ waitingReminderMinutes: Number(($event.target as HTMLSelectElement).value) })">
         <option :value="0">Never</option>
         <option v-for="minutes in REMINDERS" :key="minutes" :value="minutes">After {{ minutes }} min</option>
@@ -96,14 +118,11 @@ onUnmounted(stopRecording)
         </option>
       </select>
     </SettingRow>
-    <SettingRow label="Go to the next waiting agent" hint="Works in any app; press again for the next agent">
+    <SettingRow v-if="agentsOn" label="Go to the next waiting agent" hint="Works in any app; press again for the next agent">
       <button class="button" :class="{ primary: recording }" @click="toggleRecording">
         {{ recording ? 'Type a shortcut…' : state.settings.nextAgentShortcut ? shortcutLabel(state.settings.nextAgentShortcut) : 'Off' }}
       </button>
       <button v-if="state.settings.nextAgentShortcut && !recording" class="button" @click="save({ nextAgentShortcut: '' })">Turn off</button>
-    </SettingRow>
-    <SettingRow label="Notifications" hint="The menu bar count stays up to date either way">
-      <Toggle label="Notifications" :model-value="state.settings.notifications" @update:model-value="save({ notifications: $event })" />
     </SettingRow>
     <SettingRow label="Open at login">
       <Toggle
@@ -131,29 +150,10 @@ onUnmounted(stopRecording)
       </button>
     </SettingRow>
   </Group>
-  <Banner
-    v-if="state.notificationsBlocked && state.settings.notifications"
-    tone="warning"
-    text="macOS is blocking Hither's notifications"
-    detail="Turn on Allow notifications for Hither in System Settings."
-    class="flush"
-  >
-    <template #action>
-      <button class="button" @click="openNotificationSettings()">Open System Settings</button>
-    </template>
-  </Banner>
   <Banner v-if="updates.state.error" tone="error" :error="updates.state.error" class="flush" />
 
-  <Advanced summary="Notifications per lane, quiet hours, sections">
-    <Group label="Notify about">
-      <SettingRow v-for="item in NOTIFYING" :key="item.lane" :label="item.label">
-        <Toggle
-          :label="`${item.label} notifications`"
-          :model-value="state.settings.notificationLanes.includes(item.lane)"
-          :disabled="!state.settings.notifications"
-          @update:model-value="save({ notificationLanes: toggleIn(state.settings.notificationLanes, item.lane, $event) as Lane[] })"
-        />
-      </SettingRow>
+  <Advanced summary="Quiet hours, sections">
+    <Group>
       <SettingRow label="Quiet hours" hint="No notifications in this window">
         <input
           type="time"
@@ -180,9 +180,9 @@ onUnmounted(stopRecording)
     </Group>
 
     <Group label="Sections">
-      <SettingRow v-for="item in NOTIFYING" :key="item.lane" :label="item.label" stacked>
+      <SettingRow v-for="lane in shownLanes" :key="lane.id" :label="lane.label" stacked>
         <div class="kinds">
-          <label v-for="kind in LANE_ORDER[item.lane]" :key="kind" class="check">
+          <label v-for="kind in LANE_ORDER[lane.id]" :key="kind" class="check">
             <input
               type="checkbox"
               :checked="!state.settings.hiddenKinds.includes(kind)"

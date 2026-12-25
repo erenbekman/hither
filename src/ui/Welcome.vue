@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { HookStatus } from '../core/claude-settings'
 import type { LaneId } from '../core/settings'
+import { LANE_LABELS } from '../lanes'
 import { revealPanel } from '../native'
 import Banner from './components/Banner.vue'
 import Group from './components/Group.vue'
@@ -18,10 +19,9 @@ const { state, save, changeHooks, updateCodexHooks, changeLaunchAtLogin, dismiss
 
 const STATUS: Record<HookStatus, string> = { installed: 'Installed', missing: 'Not installed', outdated: 'Out of date' }
 const LANES: { id: LaneId; label: string; hint: string }[] = [
-  { id: 'incoming', label: 'Incoming', hint: 'Pull requests and issues waiting on you' },
-  { id: 'outgoing', label: 'Outgoing', hint: 'Your checks, deploys and production errors' },
-  { id: 'agents', label: 'Agents', hint: 'Claude Code, Codex and other coding agents' },
-  { id: 'suggestions', label: 'Suggestions', hint: 'One-click next steps in Claude' },
+  { id: 'incoming', label: LANE_LABELS.incoming, hint: 'Pull requests and issues waiting on you' },
+  { id: 'outgoing', label: LANE_LABELS.outgoing, hint: 'Your checks, deploys and production errors' },
+  { id: 'agents', label: LANE_LABELS.agents, hint: 'Claude Code, Codex and other coding agents' },
 ]
 
 async function finish() {
@@ -41,7 +41,7 @@ onMounted(async () => {
     <header class="intro" data-tauri-drag-region>
       <Mark :size="40" />
       <h1>Welcome to Hither</h1>
-      <p>What waits on you, how your checks and deploys went, and the coding agents waiting on you — in the menu bar.</p>
+      <p>The pull requests waiting on you, and how your checks and deploys went — in the menu bar.</p>
     </header>
 
     <div class="content">

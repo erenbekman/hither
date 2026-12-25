@@ -1,5 +1,6 @@
+import { NOTIFY_EVENT_IDS, type NotifyEvent } from './core/settings'
 import type { Lane, Signal } from './core/types'
-import { describeSignal as describeGitHub, KIND_ORDER, KIND_TITLES, QUIET_KINDS } from './sources/github'
+import { describeSignal as describeGitHub, KIND_ORDER, KIND_TITLES } from './sources/github'
 import { ACTIVITY_SOURCE_ID } from './sources/github/activity'
 import { describeDeployment } from './sources/forge'
 import { describeIssue } from './sources/sentry'
@@ -8,8 +9,10 @@ import { AGENT_SOURCE_ID, describeSession } from './sources/claude-code'
 export const LANE_ORDER: Record<Lane, readonly string[]> = {
   incoming: KIND_ORDER,
   outgoing: ['ci-main-failed', 'deploy-failed', 'error-spike', 'error-new', 'ci-failed', 'deploy-running', 'ci-fixed', 'deploy-ok'],
-  agents: ['agent-waiting', 'agent-failed', 'agent-pr-ready', 'agent-running', 'agent-done', 'agent-pr'],
+  agents: ['agent-waiting', 'agent-failed', 'agent-running', 'agent-done'],
 }
+
+export const LANE_LABELS: Record<Lane, string> = { incoming: 'Pull Requests', outgoing: 'Ship', agents: 'Agents' }
 
 export const SECTION_TITLES: Record<string, string> = {
   ...KIND_TITLES,
@@ -23,10 +26,8 @@ export const SECTION_TITLES: Record<string, string> = {
   'deploy-ok': 'Deployed',
   'agent-waiting': 'Waiting for You',
   'agent-failed': 'Stopped with an Error',
-  'agent-pr-ready': 'Ready for Review',
   'agent-running': 'Working',
   'agent-done': 'Turn Finished',
-  'agent-pr': 'Agent Pull Requests',
 }
 
 export function sourceLanes(source: string): Lane[] {
@@ -36,9 +37,21 @@ export function sourceLanes(source: string): Lane[] {
   return ['outgoing']
 }
 
-export function isLoud(signal: Signal): boolean {
-  if (signal.lane === 'incoming') return !QUIET_KINDS.includes(signal.kind)
-  return signal.severity !== 'info'
+export const EVENTS: Record<NotifyEvent, { label: string; kinds: readonly string[] }> = {
+  'new-pr': { label: 'New pull requests', kinds: ['pr'] },
+  review: { label: 'Review requests', kinds: ['review-requested'] },
+  'my-pr-blocked': { label: 'Changes requested or conflicts on yours', kinds: ['changes-requested', 'conflicting'] },
+  'ready-to-merge': { label: 'Ready to merge', kinds: ['ready-to-merge'] },
+  activity: { label: 'Comments, mentions and assignments', kinds: ['activity', 'mentioned', 'assigned'] },
+  issue: { label: 'New issues', kinds: ['issue'] },
+  checks: { label: 'Failed checks', kinds: ['ci-main-failed', 'ci-failed'] },
+  production: { label: 'Failed deploys and production errors', kinds: ['deploy-failed', 'error-new', 'error-spike'] },
+  agents: { label: 'Agents waiting or stopped', kinds: ['agent-waiting', 'agent-failed'] },
+}
+
+export function isLoud(kind: string, events: readonly NotifyEvent[]): boolean {
+  const event = NOTIFY_EVENT_IDS.find((id) => EVENTS[id].kinds.includes(kind))
+  return event !== undefined && events.includes(event)
 }
 
 export function isOverdue(signal: Signal, now: Date, hours: number): boolean {
@@ -76,10 +89,8 @@ const CHIPS: Record<string, [string, ChipTone]> = {
   'deploy-ok': ['Deployed', 'green'],
   'agent-waiting': ['Waiting', 'orange'],
   'agent-failed': ['Error', 'red'],
-  'agent-pr-ready': ['PR ready', 'green'],
   'agent-running': ['Working', 'gray'],
   'agent-done': ['Done', 'gray'],
-  'agent-pr': ['Agent PR', 'gray'],
 }
 
 const ACTIVITY_CHIPS: Record<string, string> = { comment: 'Comment', mention: 'Mention', team_mention: 'Mention', state_change: 'Updated' }
@@ -87,6 +98,7 @@ const ACTIVITY_CHIPS: Record<string, string> = { comment: 'Comment', mention: 'M
 export function chipFor(signal: Signal): { label: string; tone: ChipTone } | undefined {
   if (signal.kind === 'activity') return { label: ACTIVITY_CHIPS[String(signal.meta?.reason)] ?? 'Activity', tone: 'blue' }
   if (signal.kind === 'ci-main-failed') return { label: `${signal.meta?.branch ?? 'main'} is red`, tone: 'red' }
+  if (signal.kind === 'pr' && signal.meta?.isAgent) return { label: 'Agent', tone: 'blue' }
   const chip = Object.hasOwn(CHIPS, signal.kind) ? CHIPS[signal.kind] : undefined
   return chip && { label: chip[0], tone: chip[1] }
 }
@@ -106,6 +118,6 @@ export function subtitle(signal: Signal): string {
       if (meta.number === undefined) {
         return [repoName(signal.project), meta.branch, signal.actor && `by ${signal.actor}`].filter(Boolean).join(' · ')
       }
-      return `${repoName(signal.project)} #${meta.number}${signal.actor ? ` by ${signal.actor}` : ''}${meta.isDraft ? ', draft' : ''}`
+      return `${repoName(signal.project)} #${meta.number}${signal.actor ? ` by ${signal.actor}` : ''}${meta.isDraft ? ', draft' : ''}${meta.isAgent && signal.kind !== 'pr' ? ', agent' : ''}`
   }
 }

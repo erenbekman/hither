@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createBoard, initialBoardState, parseSnapshot, type BoardDeps } from './board'
 import { SeenStore } from './seen-store'
-import { DEFAULT_SETTINGS } from './settings'
+import { DEFAULT_SETTINGS, LANE_IDS } from './settings'
 import type { Lane, PollResult, Signal, Source } from './types'
 
 const ORDER: Record<Lane, readonly string[]> = {
@@ -53,7 +53,7 @@ function setup(sources: Source[], overrides: Partial<BoardDeps> = {}) {
     setTray: vi.fn(),
     settings: () => COUNT_ALL,
     order: ORDER,
-    isLoud: (s: Signal) => (s.lane === 'incoming' ? s.kind !== 'my-pr' : s.severity !== 'info'),
+    isLoud: (kind: string) => !['my-pr', 'deploy-ok', 'ci-fixed', 'agent-running', 'agent-done'].includes(kind),
     describe: (s: Signal) => `New ${s.kind}`,
     recovery: { passing: 'ci-passed', failing: ['ci-failed'], recovered: 'ci-fixed', visibleMs: 30 * 60_000 },
     now: () => new Date('2026-10-14T12:30:00Z'),
@@ -103,12 +103,15 @@ describe('createBoard', () => {
       at: '2026-10-14T12:20:00Z',
     })
     const sources = () => [fakeSource('github', [ok([signal(1), signal(2)])]), fakeSource('claude-code', [ok([agent(1, 'waiting'), agent(2, 'running')])])]
-    const agents = setup(sources(), { settings: () => ({ ...DEFAULT_SETTINGS, trayCount: 'agents' }) })
+    const agents = setup(sources(), { settings: () => ({ ...DEFAULT_SETTINGS, lanes: [...LANE_IDS], trayCount: 'agents' }) })
     await agents.board.refresh()
     expect(agents.deps.setTray).toHaveBeenLastCalledWith(1, 'alert')
-    const calm = setup([fakeSource('github', [ok([signal(1), signal(2)])])], { settings: () => ({ ...DEFAULT_SETTINGS, trayCount: 'agents' }) })
+    const calm = setup([fakeSource('github', [ok([signal(1), signal(2)])])], { settings: () => ({ ...DEFAULT_SETTINGS, lanes: [...LANE_IDS], trayCount: 'agents' }) })
     await calm.board.refresh()
     expect(calm.deps.setTray).toHaveBeenLastCalledWith(0, 'normal')
+    const off = setup(sources(), { settings: () => ({ ...DEFAULT_SETTINGS, trayCount: 'agents' }) })
+    await off.board.refresh()
+    expect(off.deps.setTray).toHaveBeenLastCalledWith(2, 'normal')
   })
 
   it('counts loud outgoing signals in the badge of their lane', async () => {
@@ -293,7 +296,7 @@ describe('createBoard', () => {
     })
     const order = { ...ORDER, agents: ['agent-waiting', 'agent-done'] }
     const agents = fakeSource('claude-code', [ok([session('agent-done', 'info')]), ok([session('agent-done', 'info')]), ok([session('agent-waiting', 'attention')])])
-    const { state, deps, board } = setup([agents], { order, ambient: (s) => s.kind === 'agent-done' })
+    const { state, deps, board } = setup([agents], { order, ambient: (s) => s.kind === 'agent-done', settings: () => ({ ...COUNT_ALL, lanes: [...LANE_IDS] }) })
     await board.refresh()
     expect(state.unseen).toEqual({})
     await board.refresh()
@@ -319,12 +322,13 @@ describe('createBoard', () => {
     expect(notified(deps).map((spec) => spec.url)).toEqual([signal(1).url])
   })
 
-  it('keeps the badge but sends nothing for lanes with notifications off or during quiet hours', async () => {
+  it('neither notifies nor counts what is not chosen, and keeps the badge during quiet hours', async () => {
     const steps = () => [ok([]), ok([signal(1), signal(2, 'ci-failed')])]
-    const lanesOff = setup([fakeSource('github', steps())], { settings: () => ({ ...DEFAULT_SETTINGS, notificationLanes: ['outgoing'] }) })
-    await lanesOff.board.refresh()
-    await lanesOff.board.refresh()
-    expect(notified(lanesOff.deps).map((spec) => spec.url)).toEqual([signal(2, 'ci-failed').url])
+    const checksOnly = setup([fakeSource('github', steps())], { isLoud: (kind) => ORDER.outgoing.includes(kind) })
+    await checksOnly.board.refresh()
+    await checksOnly.board.refresh()
+    expect(notified(checksOnly.deps).map((spec) => spec.url)).toEqual([signal(2, 'ci-failed').url])
+    expect(checksOnly.state.badge).toBe(1)
 
     const night = setup([fakeSource('github', steps())], {
       settings: () => ({ ...DEFAULT_SETTINGS, quietHours: true, quietStart: '00:00', quietEnd: '23:59' }),
@@ -334,6 +338,19 @@ describe('createBoard', () => {
     await night.board.refresh()
     expect(night.deps.notify).not.toHaveBeenCalled()
     expect(night.state.badge).toBe(2)
+  })
+
+  it('lets a chosen event through when the same pull request also has quiet activity', async () => {
+    const order = { ...ORDER, incoming: ['activity', 'ready-to-merge', 'pr', 'my-pr'] }
+    const isLoud = (kind: string) => kind === 'ready-to-merge' || kind === 'pr'
+    const steps = [ok([signal(1, 'activity'), signal(1, 'my-pr')]), ok([signal(1, 'activity'), signal(1, 'ready-to-merge'), signal(2, 'activity'), signal(2, 'pr')])]
+    const { state, deps, board } = setup([fakeSource('github', steps)], { order, isLoud })
+    await board.refresh()
+    expect(state.lanes.incoming.map((section) => section.kind)).toEqual(['activity'])
+    await board.refresh()
+    expect(state.lanes.incoming.map((section) => section.kind)).toEqual(['ready-to-merge', 'pr'])
+    expect(notified(deps).map((spec) => spec.title.split(' · ')[0])).toEqual(['New ready-to-merge', 'New pr'])
+    expect(state.badge).toBe(2)
   })
 
   it('keeps the profile and quota, and says how old the data is when a refresh fails', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Signal } from './core/types'
-import { chipFor, isOverdue, subtitle } from './lanes'
+import { DEFAULT_SETTINGS, NOTIFY_EVENT_IDS } from './core/settings'
+import { chipFor, EVENTS, isLoud, isOverdue, LANE_ORDER, subtitle } from './lanes'
 
 const review = (hoursAgo: number, kind = 'review-requested'): Signal => ({
   id: 'r',
@@ -26,6 +27,22 @@ describe('isOverdue', () => {
   })
 })
 
+describe('isLoud', () => {
+  it('follows the chosen events', () => {
+    expect(isLoud('pr', ['new-pr'])).toBe(true)
+    expect(isLoud('review-requested', ['new-pr'])).toBe(false)
+    expect(isLoud('issue', DEFAULT_SETTINGS.notifyEvents)).toBe(false)
+    for (const kind of ['my-pr', 'deploy-ok', 'ci-fixed', 'agent-done']) expect(isLoud(kind, NOTIFY_EVENT_IDS)).toBe(false)
+  })
+
+  it('names only kinds that exist, each in one event', () => {
+    const kinds = NOTIFY_EVENT_IDS.flatMap((event) => EVENTS[event].kinds)
+    expect(new Set(kinds).size).toBe(kinds.length)
+    const known = Object.values(LANE_ORDER).flat()
+    for (const kind of kinds) expect(known).toContain(kind)
+  })
+})
+
 describe('chipFor', () => {
   const signal = (kind: string, extra: Partial<Signal> = {}): Signal => ({ ...review(1, kind), ...extra })
 
@@ -34,6 +51,8 @@ describe('chipFor', () => {
     expect(chipFor(signal('conflicting'))).toEqual({ label: 'Conflicts', tone: 'red' })
     expect(chipFor(signal('ready-to-merge'))).toEqual({ label: 'Ready', tone: 'green' })
     expect(chipFor(signal('pr'))).toBeUndefined()
+    expect(chipFor(signal('pr', { meta: { isAgent: true } }))).toEqual({ label: 'Agent', tone: 'blue' })
+    expect(chipFor(signal('review-requested', { meta: { isAgent: true } }))).toEqual({ label: 'Review', tone: 'orange' })
     expect(chipFor(signal('activity', { meta: { reason: 'comment' } }))).toEqual({ label: 'Comment', tone: 'blue' })
     expect(chipFor(signal('activity', { meta: { reason: 'mention' } }))).toEqual({ label: 'Mention', tone: 'blue' })
     expect(chipFor(signal('ci-main-failed', { lane: 'outgoing', meta: { branch: 'main' } }))).toEqual({ label: 'main is red', tone: 'red' })
@@ -47,6 +66,7 @@ describe('subtitle', () => {
     const pr = { ...review(1, 'pr'), project: 'acme/api', actor: 'carol', meta: { number: 418, isDraft: true } }
     expect(subtitle(pr)).toBe('api #418 by carol, draft')
     expect(subtitle({ ...pr, actor: undefined, meta: { number: 7 } })).toBe('api #7')
+    expect(subtitle({ ...pr, kind: 'review-requested', actor: 'claude', meta: { number: 8, isAgent: true } })).toBe('api #8 by claude, agent')
   })
 })
 

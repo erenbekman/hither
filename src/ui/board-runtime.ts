@@ -42,12 +42,13 @@ import type { HookStatus } from '../core/claude-settings'
 import { githubToken } from './github-auth'
 import { hookToken, installHooks, readHookStatus } from './hooks'
 import { announceSettingsChanged, onSettingsChanged, openSettingsStore, readSettings, REPOS_FILE, writeSettings } from './settings-store'
+import type { MenuAction } from './suggestions-runtime'
 
 const HEARTBEAT_MS = 30_000
 const OPEN_REFRESH_MS = 30_000
 const SNOOZE_MS = 86_400_000
 
-export async function notify(specs: NotificationSpec[]) {
+async function notify(specs: NotificationSpec[]) {
   let granted = await isPermissionGranted()
   if (!granted) granted = (await requestPermission()) === 'granted'
   if (!granted) return
@@ -152,7 +153,7 @@ export function startBoard() {
     const queue = waitingQueue(state.lanes.agents.flatMap((section) => section.signals), at)
     const due = reminderDue(queue, reminded, current.value.waitingReminderMinutes)
     for (const agent of due) reminded.add(reminderKey(agent))
-    if (due.length > 0 && canNotify(current.value, 'agents', at)) void notify(due.map(reminderNotification)).catch((error) => report('notifications', error))
+    if (due.length > 0 && current.value.notifyEvents.includes('agents') && canNotify(current.value, at)) void notify(due.map(reminderNotification)).catch((error) => report('notifications', error))
   }
 
   async function nextWaitingAgent() {
@@ -163,7 +164,7 @@ export function startBoard() {
   }
 
   async function applyShortcut() {
-    const wanted = current.value.nextAgentShortcut
+    const wanted = current.value.lanes.includes('agents') ? current.value.nextAgentShortcut : ''
     if (wanted === shortcut && !shortcutNotice) return
     try {
       if (shortcut) await unregister(shortcut)
@@ -250,7 +251,7 @@ export function startBoard() {
     )
   }
 
-  async function showMenu(targets: Signal[], folders: Record<string, string>) {
+  async function showMenu(targets: Signal[], folders: Record<string, string>, actions: MenuAction[]) {
     const [first] = targets
     if (!first) return
     const single = targets.length === 1 ? first : undefined
@@ -273,6 +274,8 @@ export function startBoard() {
           : [{ text: `Checkout in ${terminal} (folder of ${first.project} unknown)`, enabled: false }]
     const menu = await Menu.new({
       items: [
+        ...actions.map((action) => ({ text: action.text, action: run(async () => action.run()) })),
+        ...(actions.length > 0 ? [separator] : []),
         ...copies,
         ...(copies.length > 0 ? [separator] : []),
         ...checkout,
@@ -301,7 +304,7 @@ export function startBoard() {
         setTray: showTray,
         settings: () => current.value,
         order: LANE_ORDER,
-        isLoud,
+        isLoud: (kind) => isLoud(kind, current.value.notifyEvents),
         ambient: isAmbient,
         describe,
         recovery: CI_RECOVERY,
@@ -347,7 +350,7 @@ export function startBoard() {
       watching: () => panelFocused,
       settings: () => current.value,
       order: LANE_ORDER,
-      isLoud,
+      isLoud: (kind) => isLoud(kind, current.value.notifyEvents),
       ambient: isAmbient,
       describe,
       recovery: CI_RECOVERY,
@@ -432,13 +435,12 @@ export function startBoard() {
   return {
     state,
     settings: () => current.value,
-    siteHosts,
     hooks,
     installAgentHooks,
     notifications,
     openNotificationSettings: () => void openNotificationSettings().catch((error) => report('notifications', error)),
     open,
-    showMenu: (targets: Signal[], folders: Record<string, string>) => void showMenu(targets, folders).catch((error) => report('menu', error)),
+    showMenu: (targets: Signal[], folders: Record<string, string>, actions: MenuAction[]) => void showMenu(targets, folders, actions).catch((error) => report('menu', error)),
     showScopeMenu: () => void showScopeMenu().catch((error) => report('menu', error)),
     showMoreMenu: () => void showMoreMenu().catch((error) => report('menu', error)),
     refresh: () => board?.refresh(),

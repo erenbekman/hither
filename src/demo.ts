@@ -93,17 +93,17 @@ function githubSignals(now: Date): Signal[] {
       meta: { number: 388 },
     },
     {
-      id: 'agent-pr:https://github.com/acme/api/pull/421',
+      id: 'https://github.com/acme/api/pull/423',
       source: 'github',
-      lane: 'agents',
-      kind: 'agent-pr-ready',
-      severity: 'attention',
+      lane: 'incoming',
+      kind: 'pr',
+      severity: 'info',
       project: 'acme/api',
       title: 'Add missing indexes to the orders table',
-      url: 'https://github.com/acme/api/pull/421',
+      url: 'https://github.com/acme/api/pull/423',
       actor: 'claude',
       at: minutesAgo(now, 40),
-      meta: { number: 421, isDraft: false, ci: 'SUCCESS', branch: 'claude/order-indexes' },
+      meta: { number: 423, type: 'pr', isDraft: false, isAgent: true, ci: 'SUCCESS', branch: 'claude/order-indexes' },
     },
   ]
 }

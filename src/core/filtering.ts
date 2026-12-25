@@ -10,6 +10,7 @@ export interface Section {
 
 export interface FilterOptions {
   order: readonly string[]
+  claimOrder?: readonly string[]
   hiddenKinds: string[]
   showBots: boolean
   showDrafts: boolean
@@ -18,9 +19,9 @@ export interface FilterOptions {
 
 export function buildSections(signals: Signal[], options: FilterOptions): Section[] {
   const claimed = new Set<string>()
-  const sections: Section[] = []
+  const sections = new Map<string, Section>()
 
-  for (const kind of options.order) {
+  for (const kind of options.claimOrder ?? options.order) {
     if (options.hiddenKinds.includes(kind)) continue
     const kept = signals
       .filter((signal) => signal.kind === kind && !claimed.has(signal.id))
@@ -28,9 +29,9 @@ export function buildSections(signals: Signal[], options: FilterOptions): Sectio
       .filter((signal) => options.showDrafts || signal.meta?.isDraft !== true)
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     for (const signal of kept) claimed.add(signal.id)
-    if (kept.length > 0) sections.push({ kind, rows: rows(kept, options.groupThreshold), signals: kept })
+    if (kept.length > 0) sections.set(kind, { kind, rows: rows(kept, options.groupThreshold), signals: kept })
   }
-  return sections
+  return options.order.flatMap((kind) => sections.get(kind) ?? [])
 }
 
 function rows(signals: Signal[], threshold: number): Row[] {
