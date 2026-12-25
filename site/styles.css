@@ -456,7 +456,6 @@ h1 span {
   font-size: 11.5px;
 }
 
-.lede kbd,
 .lane-card kbd {
   padding: 1px 5px;
   border-radius: 5px;
@@ -625,35 +624,61 @@ h1 span {
   background: var(--green);
 }
 
-.card {
-  margin: 4px 10px 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--fill);
+.wrap {
+  position: relative;
 }
 
-.card .title {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.card .detail {
-  margin: 2px 0 8px;
+.row-more {
+  position: absolute;
+  right: 12px;
+  bottom: 5px;
+  width: 24px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
   color: var(--fg-3);
-  font-size: 11.5px;
+  font-size: 14px;
+  line-height: 16px;
 }
 
-.card .mini {
-  margin-right: 6px;
-  padding: 3px 9px;
-  border-radius: 6px;
+.row-more:hover,
+.row-more[aria-expanded='true'] {
   background: var(--fill-hover);
-  font-size: 11.5px;
+  color: var(--fg);
 }
 
-.card .mini.primary {
-  background: var(--blue);
-  color: #fff;
+.menu.row-menu {
+  top: calc(100% - 4px);
+  right: 12px;
+  width: max-content;
+}
+
+.result {
+  margin: 8px 8px 0;
+  padding: 9px 10px 10px;
+  border-radius: 8px;
+  background: var(--fill);
+  font-size: 12px;
+}
+
+.result[hidden] {
+  display: none;
+}
+
+.result-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.result p {
+  margin: 4px 0 0;
+  color: var(--fg-2);
+  line-height: 1.45;
 }
 
 .panel-foot {
@@ -711,6 +736,16 @@ h1 span {
   color: var(--fg);
   font-size: 16px;
   font-weight: 600;
+}
+
+.tag {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--fill);
+  color: var(--fg-3);
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 .install {
