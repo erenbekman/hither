@@ -4,7 +4,7 @@ cask "hither" do
 
   url "https://github.com/erenbekman/hither/releases/download/v#{version}/Hither_#{version}_universal.dmg"
   name "Hither"
-  desc "PRs, deploys and agents in the menu bar"
+  desc "Pull requests, checks and deploys in the menu bar"
   homepage "https://erenbekman.github.io/hither/"
 
   depends_on macos: ">= :ventura"
